@@ -368,9 +368,6 @@ const customModels = {
     [nodeTypes.CORE_SWITCH]: 'assets/models/juniper-9204.glb',
     [nodeTypes.SWITCH]: 'assets/models/juniper-9204.glb',
     [nodeTypes.SERVER]: 'assets/models/server-4002.glb',
-    [nodeTypes.OFFICE]: 'assets/models/toimisto.glb',
-    [nodeTypes.LAPTOP]: 'assets/models/kannettava.glb',
-    [nodeTypes.PC]: 'assets/models/pc.glb',
     [nodeTypes.PRINTER]: 'assets/models/tulostin.glb',
     [nodeTypes.WIFI]: 'assets/models/ap-ceiling.glb',
     [nodeTypes.FIREWALL]: 'assets/models/firewall.glb',
@@ -415,6 +412,14 @@ function getOrLoadModel(modelUrl) {
                 modelUrl,
                 (result) => {
                     const scene = isFbx ? result : (result.scene || result);
+                    if (scene && scene.traverse) {
+                        scene.traverse(c => {
+                            if (c.geometry) {
+                                c.geometry.userData = c.geometry.userData || {};
+                                c.geometry.userData.isCachedSharedGeometry = true;
+                            }
+                        });
+                    }
                     modelCache[modelUrl] = scene;
                     resolve(scene);
                 },
@@ -463,9 +468,244 @@ function preloadLevelModels(levelConfig) {
 }
 
 /**
+ * Apufunktio proceduuristen mallien materiaalien rekisteröintiin ja kytkemiseen.
+ */
+function finalizeProceduralModel(node, group) {
+    if (!node || !node.mesh) return;
+    
+    // Siirretään mallin pohja täsmälleen lattiatasolle (world Y = 0)
+    group.position.y = -node.mesh.position.y;
+
+    group.traverse(child => {
+        if (child.isMesh && child.material) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+            const mats = Array.isArray(child.material) ? child.material : [child.material];
+            child.userData.originalMaterials = mats.map(m => ({
+                color: m.color ? m.color.clone() : new THREE.Color(0xffffff),
+                emissive: m.emissive ? m.emissive.clone() : new THREE.Color(0x000000)
+            }));
+        }
+    });
+
+    node.mesh.material.visible = false;
+    node.mesh.add(group);
+    updateNodeVisualState(node);
+}
+
+/**
+ * Luo optimoidun, modernin proceduurisen Workstation/Gaming PC -mallin (vain ~60 verteksiä vs 2 136 896 vert).
+ */
+function applyProceduralPc(node) {
+    const pcGroup = new THREE.Group();
+    pcGroup.name = "proceduralPcModel";
+
+    // 1. Tornikotelo (Mini-ITX / Mid-Tower)
+    const towerGeo = new THREE.BoxGeometry(0.7, 1.5, 1.1);
+    const towerMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        roughness: 0.35,
+        metalness: 0.6
+    });
+    const tower = new THREE.Mesh(towerGeo, towerMat);
+    tower.position.set(0.65, 0.75, 0);
+    pcGroup.add(tower);
+
+    // 2. Karkaistu lasikylki
+    const glassGeo = new THREE.BoxGeometry(0.04, 1.35, 0.95);
+    const glassMat = new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        roughness: 0.1,
+        metalness: 0.1,
+        transparent: true,
+        opacity: 0.65
+    });
+    const glass = new THREE.Mesh(glassGeo, glassMat);
+    glass.position.set(0.3, 0.75, 0);
+    pcGroup.add(glass);
+
+    // 3. Sisäinen RGB LED -tuuletin / valopalkki
+    const rgbGeo = new THREE.BoxGeometry(0.05, 0.35, 0.35);
+    const rgbMat = new THREE.MeshBasicMaterial({ color: 0x06b6d4 });
+    const rgb = new THREE.Mesh(rgbGeo, rgbMat);
+    rgb.position.set(0.45, 0.95, 0.15);
+    pcGroup.add(rgb);
+
+    // 4. Näytön jalusta ja pystyvarsi
+    const standBaseGeo = new THREE.CylinderGeometry(0.28, 0.32, 0.04, 16);
+    const standMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.4, metalness: 0.6 });
+    const standBase = new THREE.Mesh(standBaseGeo, standMat);
+    standBase.position.set(-0.45, 0.02, 0);
+    pcGroup.add(standBase);
+
+    const standArmGeo = new THREE.BoxGeometry(0.08, 0.65, 0.08);
+    const standArm = new THREE.Mesh(standArmGeo, standMat);
+    standArm.position.set(-0.45, 0.35, -0.05);
+    pcGroup.add(standArm);
+
+    // 5. Näyttöpaneeli
+    const screenFrameGeo = new THREE.BoxGeometry(1.6, 0.95, 0.08);
+    const screenFrameMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
+    const screenFrame = new THREE.Mesh(screenFrameGeo, screenFrameMat);
+    screenFrame.position.set(-0.45, 0.95, 0);
+    pcGroup.add(screenFrame);
+
+    // 6. Näytön aktiivinen terminaalipinta (syani hehku)
+    const screenDisplayGeo = new THREE.PlaneGeometry(1.5, 0.85);
+    const screenDisplayMat = new THREE.MeshBasicMaterial({ color: 0x0284c7 });
+    const screenDisplay = new THREE.Mesh(screenDisplayGeo, screenDisplayMat);
+    screenDisplay.position.set(-0.45, 0.95, 0.045);
+    pcGroup.add(screenDisplay);
+
+    // 7. Näppäimistö ja hiiri
+    const kbGeo = new THREE.BoxGeometry(1.0, 0.04, 0.38);
+    const kbMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 });
+    const kb = new THREE.Mesh(kbGeo, kbMat);
+    kb.position.set(-0.45, 0.02, 0.6);
+    pcGroup.add(kb);
+
+    const mouseGeo = new THREE.BoxGeometry(0.14, 0.04, 0.22);
+    const mouse = new THREE.Mesh(mouseGeo, kbMat);
+    mouse.position.set(0.3, 0.02, 0.6);
+    pcGroup.add(mouse);
+
+    finalizeProceduralModel(node, pcGroup);
+}
+
+/**
+ * Luo optimoidun, modernin proceduurisen kannettavan tietokoneen (vain ~30 verteksiä vs 1 289 556 vert).
+ */
+function applyProceduralLaptop(node) {
+    const laptopGroup = new THREE.Group();
+    laptopGroup.name = "proceduralLaptopModel";
+
+    // 1. Alarunko (alumiininen pohjalevy)
+    const baseGeo = new THREE.BoxGeometry(1.4, 0.08, 1.0);
+    const baseMat = new THREE.MeshStandardMaterial({
+        color: 0x94a3b8,
+        roughness: 0.25,
+        metalness: 0.75
+    });
+    const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+    baseMesh.position.set(0, 0.04, 0.18);
+    laptopGroup.add(baseMesh);
+
+    // 2. Näppäimistösyvennys
+    const kbGeo = new THREE.BoxGeometry(1.15, 0.02, 0.45);
+    const kbMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+    const kbMesh = new THREE.Mesh(kbGeo, kbMat);
+    kbMesh.position.set(0, 0.085, 0.08);
+    laptopGroup.add(kbMesh);
+
+    // 3. Kosketuslevy (trackpad)
+    const padGeo = new THREE.BoxGeometry(0.45, 0.015, 0.28);
+    const padMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.4, metalness: 0.5 });
+    const padMesh = new THREE.Mesh(padGeo, padMat);
+    padMesh.position.set(0, 0.085, 0.48);
+    laptopGroup.add(padMesh);
+
+    // 4. Avattu näyttökansi 115 asteen kulmassa
+    const lidGeo = new THREE.BoxGeometry(1.4, 0.95, 0.05);
+    const lidMat = new THREE.MeshStandardMaterial({
+        color: 0x64748b,
+        roughness: 0.3,
+        metalness: 0.7
+    });
+    const lidMesh = new THREE.Mesh(lidGeo, lidMat);
+    lidMesh.position.set(0, 0.48, -0.32);
+    lidMesh.rotation.x = -Math.PI * 0.12;
+    laptopGroup.add(lidMesh);
+
+    // 5. Näytön hehkuva koodi/työpöytäpaneeli
+    const displayGeo = new THREE.PlaneGeometry(1.3, 0.85);
+    const displayMat = new THREE.MeshBasicMaterial({ color: 0x06b6d4 });
+    const displayMesh = new THREE.Mesh(displayGeo, displayMat);
+    displayMesh.position.set(0, 0.48, -0.285);
+    displayMesh.rotation.x = -Math.PI * 0.12;
+    laptopGroup.add(displayMesh);
+
+    finalizeProceduralModel(node, laptopGroup);
+}
+
+/**
+ * Luo optimoidun, modernin toimistomoduulin (vain ~80 verteksiä vs 1 035 684 vert).
+ */
+function applyProceduralOffice(node) {
+    const officeGroup = new THREE.Group();
+    officeGroup.name = "proceduralOfficeModel";
+
+    // 1. Lattialaatta
+    const floorGeo = new THREE.BoxGeometry(3.6, 0.1, 3.6);
+    const floorMat = new THREE.MeshStandardMaterial({
+        color: 0x334155,
+        roughness: 0.7,
+        metalness: 0.1
+    });
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.position.set(0, 0.05, 0);
+    officeGroup.add(floorMesh);
+
+    // 2. Kaksi työpöytää
+    const deskGeo = new THREE.BoxGeometry(1.4, 0.08, 0.8);
+    const deskMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 });
+    const legGeo = new THREE.BoxGeometry(0.08, 0.65, 0.7);
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.5 });
+
+    [-0.9, 0.9].forEach(posX => {
+        const desk = new THREE.Mesh(deskGeo, deskMat);
+        desk.position.set(posX, 0.7, -0.5);
+        officeGroup.add(desk);
+
+        const leg = new THREE.Mesh(legGeo, legMat);
+        leg.position.set(posX, 0.35, -0.5);
+        officeGroup.add(leg);
+
+        // Monitori pöydällä
+        const monGeo = new THREE.BoxGeometry(0.75, 0.45, 0.05);
+        const monMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
+        const mon = new THREE.Mesh(monGeo, monMat);
+        mon.position.set(posX, 1.0, -0.5);
+        officeGroup.add(mon);
+
+        // Näytön hehku
+        const monScreenGeo = new THREE.PlaneGeometry(0.7, 0.4);
+        const monScreenMat = new THREE.MeshBasicMaterial({ color: posX < 0 ? 0x38bdf8 : 0x10b981 });
+        const monScreen = new THREE.Mesh(monScreenGeo, monScreenMat);
+        monScreen.position.set(posX, 1.0, -0.47);
+        officeGroup.add(monScreen);
+
+        // Ergonominen toimistotuoli
+        const chairGeo = new THREE.BoxGeometry(0.45, 0.5, 0.45);
+        const chairMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+        const chair = new THREE.Mesh(chairGeo, chairMat);
+        chair.position.set(posX, 0.35, 0.3);
+        officeGroup.add(chair);
+    });
+
+    finalizeProceduralModel(node, officeGroup);
+}
+
+/**
  * Yrittää ladata laitteelle oikean 3D-mallin asynkronisesti.
  */
 function tryLoadCustomModel(node, type) {
+    if (type === nodeTypes.PC) {
+        applyProceduralPc(node);
+        return;
+    }
+    if (type === nodeTypes.LAPTOP) {
+        applyProceduralLaptop(node);
+        return;
+    }
+    if (type === nodeTypes.OFFICE) {
+        applyProceduralOffice(node);
+        return;
+    }
+    if (type === nodeTypes.WIFI && typeof currentLevel !== 'undefined' && currentLevel >= 21) {
+        applyEnterpriseCeilingAp(node);
+        return;
+    }
+
     const modelUrl = getNodeModelUrl(type);
     if (!modelUrl) return;
 

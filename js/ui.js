@@ -551,7 +551,7 @@ function renderLevelMenu() {
         }
 
         preview3DRenderer.setSize(w, h, false);
-        preview3DRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        preview3DRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
 
         // Vapautetaan edellisen esikatselun WebGL-resurssit muistivuodon estämiseksi
         if (preview3DScene && typeof disposeHierarchy === 'function') {
@@ -670,8 +670,8 @@ function renderLevelMenu() {
                 }
             };
 
-            // Yritä ladata tai kloonata oikea 3D-malli
-            tryLoadCustomModel(tempNode, type);
+            // Esikatselussa käytetään vain kevyttä perusgeometriaa suorituskyvyn takaamiseksi
+            // (vältetään toistuvia 3D-mallien latauksia ja GPU-kuormitusta valikkoa selattaessa)
 
             // Jos kyseessä on WiFi, lisätään pieni kantamarengas
             if (type === nodeTypes.WIFI) {

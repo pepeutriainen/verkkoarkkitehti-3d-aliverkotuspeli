@@ -20,7 +20,7 @@ function initThreeJS() {
 
     renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 
     // Valot
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
@@ -141,6 +141,7 @@ function onWindowResize() {
     camera.top = d;
     camera.bottom = -d;
     camera.updateProjectionMatrix();
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(window.innerWidth, window.innerHeight);
 }
 
@@ -335,6 +336,11 @@ function createDataConfetti(position) {
  */
 function animate() {
     requestAnimationFrame(animate);
+
+    // Jos välilehti on taustalla tai minimoitu, ei kuormiteta prosessoria
+    if (typeof document !== 'undefined' && document.hidden) {
+        return;
+    }
 
     const now = performance.now();
     const refs = getDomRefs();

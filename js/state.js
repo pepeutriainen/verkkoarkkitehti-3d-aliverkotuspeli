@@ -249,7 +249,9 @@ function disposeHierarchy(obj) {
     if (!obj) return;
     obj.traverse(child => {
         if (child.geometry && typeof child.geometry.dispose === 'function') {
-            child.geometry.dispose();
+            if (!child.geometry.userData || !child.geometry.userData.isCachedSharedGeometry) {
+                child.geometry.dispose();
+            }
             child.geometry = null;
         }
         if (child.material) {
