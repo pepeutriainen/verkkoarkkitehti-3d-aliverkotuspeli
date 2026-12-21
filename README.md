@@ -126,8 +126,8 @@ Projekti ei vaadi monimutkaista asennusta tai Node.js-käännösvaihetta:
 
 1. **Kloonaa repositorio**:
    ```bash
-   git clone https://github.com/pepeutriainen/IP-submaskpeli.git
-   cd IP-submaskpeli
+   git clone https://github.com/pepeutriainen/verkkoarkkitehti-3d-aliverkotuspeli.git
+   cd verkkoarkkitehti-3d-aliverkotuspeli
    ```
 
 2. **Käynnistä peli**:
